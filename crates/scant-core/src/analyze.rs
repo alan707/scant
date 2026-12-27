@@ -826,7 +826,7 @@ mod tests {
         )
         .unwrap();
 
-        // Legacy metadata scant cannot yet read (see #40) -- but it is proof the package is installed, so the reason must not claim otherwise.
+        // Legacy metadata with no `top_level.txt` to read -- but it is proof the package is installed, so the reason must not claim otherwise.
         let site_packages = root.join(".venv-fake");
         fs::create_dir_all(site_packages.join("feedgen-1.0.0.egg-info")).unwrap();
         // A directory holding only `.egg-info` isn't recognized as site-packages at all, so give it one ordinary dist.
@@ -847,6 +847,42 @@ mod tests {
             dep.unknown_reason.as_deref(),
             Some("installed, but its import names couldn't be determined")
         );
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn egg_info_top_level_resolves_import_roots() {
+        let root = temp_dir("egg-info-top-level");
+        fs::write(
+            root.join("pyproject.toml"),
+            "[project]\nname = \"proj\"\ndependencies = [\"feedgen\"]\n",
+        )
+        .unwrap();
+
+        // The feedgen specimen from #40: pip leaves only `.egg-info`, whose `top_level.txt` names the import root the project actually uses.
+        let site_packages = root.join(".venv-fake");
+        let egg_info = site_packages.join("feedgen-1.0.0.egg-info");
+        fs::create_dir_all(&egg_info).unwrap();
+        fs::write(egg_info.join("top_level.txt"), "feedgen\n").unwrap();
+        let click = site_packages.join("click-8.1.7.dist-info");
+        fs::create_dir_all(&click).unwrap();
+        fs::write(click.join("top_level.txt"), "click").unwrap();
+        fs::write(
+            root.join("main.py"),
+            "from feedgen.entry import FeedEntry\nfrom feedgen.feed import FeedGenerator\n\n\ndef make():\n    fg = FeedGenerator()\n    fg.title('x')\n    fg.link(href='https://example.com')\n    fg.description('y')\n    entry = FeedEntry()\n    entry.title('post')\n    fg.add_entry(entry)\n    return fg.rss_str()\n",
+        )
+        .unwrap();
+
+        let report = analyze(&root, &site_packages, Thresholds::default(), false).unwrap();
+        let dep = report
+            .deps
+            .iter()
+            .find(|d| d.display_name == "feedgen")
+            .unwrap();
+
+        assert_eq!(dep.verdict, Verdict::Keep);
+        assert!(dep.imports > 0);
 
         fs::remove_dir_all(&root).unwrap();
     }
