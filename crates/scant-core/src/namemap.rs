@@ -345,11 +345,25 @@ pub fn build(site_packages: &Path) -> NameMap {
     for entry in entries.filter_map(Result::ok) {
         let file_name = entry.file_name();
         let name = file_name.to_string_lossy();
-        // `.egg-info` is recorded as present but never read for import roots -- that is issue #40's job. Knowing it is there is enough to avoid claiming the package isn't installed.
+        // Legacy `.egg-info` carries the same `top_level.txt` and `entry_points.txt` as `.dist-info`, so read both the same way. A flat-file `.egg-info` has neither alongside it, so it only proves the package is present and its import names stay unknown.
         if let Some(dirname) = name.strip_suffix(".egg-info")
             && let Some(package_name) = package_name_from_metadata_dirname(dirname)
         {
-            dists_present.insert(package_name);
+            dists_present.insert(package_name.clone());
+            if entry.path().is_dir() {
+                if let Some(import_roots) = read_top_level_txt(&entry.path())
+                    && !import_roots.is_empty()
+                {
+                    dist_imports
+                        .entry(package_name.clone())
+                        .or_default()
+                        .extend(import_roots);
+                }
+                let entry_points = read_entry_points(&entry.path());
+                if !entry_points.is_empty() {
+                    dist_entry_points.insert(package_name, entry_points);
+                }
+            }
             continue;
         }
         let Some(dirname) = name.strip_suffix(".dist-info") else {

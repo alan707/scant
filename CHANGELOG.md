@@ -4,6 +4,11 @@ All notable changes to `scant` are documented here. Format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.0.2]
+
+### Fixed
+- Legacy `.egg-info` metadata is now read, not just recognized (#40). A distribution installed by `pip` from an sdist, like `feedgen`, leaves `feedgen-1.0.0.egg-info/` instead of `.dist-info/`, and scant previously resolved none of its import names, so a package imported all over the project reported as `unknown`. The `top_level.txt` and `entry_points.txt` inside `.egg-info` have the same format and meaning as their `.dist-info` counterparts and are now read the same way, so such a package gets a real verdict. A flat-file `.egg-info` has neither file alongside it and still reports `unknown`, since scant cannot determine its import names.
+
 ## [0.0.1]
 
 First release outside the alpha series. `scant` installs without `--pre` from here, so its verdicts are what a user gets by default.
