@@ -1,4 +1,5 @@
 name: Release
+run-name: Release ${{ inputs.version || 'canary' }}${{ (github.event_name == 'schedule' || inputs.dry_run) && ' (dry run)' || '' }}
 
 # Manual-only for a real release: the PyPI trusted publisher's environment (`publish`) is
 # branch-restricted to `main`, and a tag-push ref is not `refs/heads/main` -- so this can never be
@@ -44,6 +45,7 @@ jobs:
   tag:
     name: Validate version, create tag + release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     outputs:
@@ -224,6 +226,7 @@ jobs:
     name: Build wheels (${{ matrix.platform.name }})
     needs: tag
     runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -238,8 +241,12 @@ jobs:
             target: aarch64-unknown-linux-gnu
             manylinux: "2_28"
             args: --release --compatibility pypi
+          # Intel runner, not macos-latest (arm64): GitHub's arm64 macOS pool has
+          # been capacity-starved since Nov 2026, jobs queue ~15 min then cancel
+          # with no runner. universal2 builds both archs from either host.
+          # Revisit when arm64 capacity recovers (expected early 2027).
           - name: macos-universal2
-            runner: macos-latest
+            runner: macos-26-intel
             target: universal2-apple-darwin
             manylinux: ""
             args: --release
@@ -284,6 +291,7 @@ jobs:
     needs: [tag, build]
     if: ${{ needs.tag.outputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: publish
     permissions:
       id-token: write
